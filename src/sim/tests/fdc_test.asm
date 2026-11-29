@@ -158,20 +158,24 @@ rd3:	ld	a,' '
 	djnz	rd3
 	jp	crlf
 
-; a data byte of the execution phase: carry = the execution phase is over (the result is next)
+; a data byte of the execution phase as fd.asm FXR_READ: only at MSR = F0 (RQM DIO NDM CB, no
+; drive busy bits); carry = the execution phase is over (RQM DIO without NDM: the result is next)
 rbyte:	in	a,(MSR)
-	bit	7,a
-	jr	z,rbyte
-	bit	5,a		; EXM (non-DMA execution)
+	cp	$F0
+	jr	z,rb_ok
+	and	$E0
+	cp	$C0
+	jr	nz,rbyte
 	scf
-	ret	z
-	in	a,(DATA)
+	ret
+rb_ok:	in	a,(DATA)
 	or	a
 	ret
+; a data byte to write as fd.asm FXR_WRITE: only at MSR = B0
 wbyte:	push	af
 wb1:	in	a,(MSR)
-	bit	7,a
-	jr	z,wb1
+	cp	$B0
+	jr	nz,wb1
 	pop	af
 	out	(DATA),a
 	ret

@@ -8,7 +8,9 @@
  selected drive and the motors), register 1 bit 1 (a physical drive: a format with other sectors
  per track sets them, as a real disk would). Everything else as MiSTer.
  karabas (core-rc2014, copied from core-pcxt 3453ae7): a non-DMA read / write without MT ends at
- EOT on any head (cmd_read_write_was_ndma_terminal), as the 765 (the Zeta SBC, RomWBW fd.asm).
+ EOT on any head (cmd_read_write_was_ndma_terminal), as the 765 (the Zeta SBC, RomWBW fd.asm);
+ the drive busy bits of the MSR (in_seek_mode) end at the SENSE INTERRUPT STATUS of the seek end
+ (they stayed set until a reset: RomWBW reads only at MSR = F0).
 */
 
 /*
@@ -313,6 +315,9 @@ always @(posedge clk) begin
 	if(~rst_n | sw_reset)          in_seek_mode <= 4'b0000;
 	else if(cmd_recalibrate_start) in_seek_mode <= 4'b0001 << io_writedata[0];
 	else if(cmd_seek_start)        in_seek_mode <= 4'b0001 << command[0];
+	// karabas (core-rc2014): the drive busy bits of the MSR end with the SENSE INTERRUPT STATUS
+	// that takes the end of the seek (the 765); RomWBW fd.asm waits for MSR = F0 in a read
+	else if(cmd_sense_interrupt_status_start && pending_interrupt) in_seek_mode <= 4'b0000;
 end
 
 //------------------------------------------------------------------------------
