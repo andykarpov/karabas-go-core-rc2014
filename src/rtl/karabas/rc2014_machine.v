@@ -32,6 +32,11 @@
      (EZZ80_tiny_std.rom), Z80 at 16 MHz (the CPU item does not change it), the CTC at 10-13, the
      SIO at 18-1B (Zilog order), the CF at 90-97; the Z84C15 registers EE / EF (SCRP / SCDP), F0 / F1
      (watchdog, RomWBW turns it off), F4 are written only (dropped); its PIO (1C-1F) is not made.
+   6 Zeta SBC (Sergey Kiselev, V1; EmulatorKit rbcv2): MM_SBC (78-7B the RAM bank, 7C-7F the ROM
+     bank, its bit 7 = RAM in the low 32K, the high 32K = RAM bank 15), ROM 0x380000 (ZETA_std.rom),
+     RAM 0x080000; Z80 at 8 MHz; the 16450 at 68-6F (rc2014_uart: the terminal line at 115200
+     whatever the divisor, or zeta_usb = the USB serial port); the DS1302 at 70-77; no SIO / ACIA,
+     no interrupts (INTMODE 0); 60-63 (ParPortProp) read FF. The floppy controller: Ф14.
  ROM is never written (the write is dropped).
 
  I/O (A7..A0, the RC2014 decodes 8 bits):
@@ -72,6 +77,7 @@ module rc2014_machine (
 	input wire [2:0] profile,
 	input wire serial,           // 0 SIO/2, 1 ACIA (Classic / RomWBW / Z80-512K; Easy Z80 always SIO/2)
 	input wire turbo,            // Z80 at 14.7456 MHz
+	input wire zeta_usb,         // Zeta SBC: its 16450 on the USB serial port instead of the terminal
 
 	output reg [21:0] mem_a = 22'd0,
 	output reg mem_rd = 1'b0,
@@ -152,7 +158,8 @@ module rc2014_machine (
 	output wire [7:0] dbg
 );
 
-localparam P_ROMWBW = 3'd0, P_CLASSIC = 3'd1, P_MINI = 3'd2, P_EASY = 3'd3, P_SKZ = 3'd4, P_TINY = 3'd5;
+localparam P_ROMWBW = 3'd0, P_CLASSIC = 3'd1, P_MINI = 3'd2, P_EASY = 3'd3, P_SKZ = 3'd4, P_TINY = 3'd5, P_ZETA = 3'd6;
+wire zeta = profile == P_ZETA;
 wire tiny = profile == P_TINY;
 wire easy = profile == P_EASY || tiny;   // the Easy Z80 family: CTC + SIO (Zilog order) in IM2
 wire z2 = profile == P_ROMWBW || easy || profile == P_SKZ;   // the Z2 512K memory
@@ -161,8 +168,9 @@ wire z2 = profile == P_ROMWBW || easy || profile == P_SKZ;   // the Z2 512K memo
 
 // 7.3728 / 50 * 2^24 = 2473901.4; 10 / 50 * 2^24 = 3355443.2 (Easy Z80); 1.8432 MHz = INC / 4
 // (the SIO of the Easy Z80); 921.6 kHz (CLK/TRG of its CTC) = 1.8432 MHz / 2
-// 16 / 50 * 2^24 = 5368709.1 (Tiny Z80)
-localparam [23:0] INC = 24'd2473901, INC_EASY = 24'd3355443, INC_SER_EASY = 24'd618475, INC_TINY = 24'd5368709;
+// 16 / 50 * 2^24 = 5368709.1 (Tiny Z80); 8 / 50 * 2^24 = 2684354.6 (Zeta SBC)
+localparam [23:0] INC = 24'd2473901, INC_EASY = 24'd3355443, INC_SER_EASY = 24'd618475, INC_TINY = 24'd5368709,
+	INC_ZETA = 24'd2684355;
 reg [24:0] acc_cpu = 25'd0, acc_ser = 25'd0, acc_ser7 = 25'd0, acc_vdp = 25'd0, acc_psg = 25'd0, acc_ctc = 25'd0;
 reg cpu_ce = 1'b0, ser_ce = 1'b0, ser7_ce = 1'b0, vdp_ce = 1'b0, psg_ce = 1'b0;
 reg ctc_trg = 1'b0;          // 921.6 kHz, a square wave
@@ -173,7 +181,7 @@ always @(posedge clk) begin
 	vdp_ce <= acc_vdp[24];
 	acc_psg <= { 1'b0, acc_psg[23:0] } + { 1'b0, INC_PSG };
 	psg_ce <= acc_psg[24];
-	acc_cpu <= { 1'b0, acc_cpu[23:0] } + (tiny ? { 1'b0, INC_TINY } : turbo ? { INC, 1'b0 } : easy ? { 1'b0, INC_EASY } : { 1'b0, INC });
+	acc_cpu <= { 1'b0, acc_cpu[23:0] } + (tiny ? { 1'b0, INC_TINY } : turbo ? { INC, 1'b0 } : easy ? { 1'b0, INC_EASY } : zeta ? { 1'b0, INC_ZETA } : { 1'b0, INC });
 	cpu_ce <= acc_cpu[24];
 	// the serial card of the terminal line: 1.8432 MHz on the Easy Z80, else 7.3728 MHz
 	acc_ser <= { 1'b0, acc_ser[23:0] } + { 1'b0, easy ? INC_SER_EASY : INC };
@@ -221,7 +229,9 @@ reg [7:0] io_a = 8'd0;              // the port of the last read (the strobe com
 always @(posedge clk)
 	if (io_rd) io_a <= a[7:0];
 
-wire use_acia = profile == P_MINI || (serial && !easy);
+// the serial card: the ACIA (use_acia) or the SIO/2 (sio_on); the Zeta SBC has neither (its 16450)
+wire use_acia = (profile == P_MINI || (serial && !easy)) && !zeta;
+wire sio_on = !use_acia && !zeta;
 
 // RETI (ED 4D): the opcode bytes at the end of two M1 cycles in a row (the daisy chain of the CTC)
 wire m1_fetch = !m1_n && !mreq_n;
@@ -246,6 +256,10 @@ always @(posedge clk)
 reg [5:0] page [0:3];
 reg paging = 1'b0;
 reg rom_in = 1'b1;
+// the Zeta SBC (MM_SBC, EmulatorKit rbcv2): 78-7B the RAM bank (32K, 4 bits), 7C-7F the ROM bank
+// (32K, bits 3:0) with bit 7 = the RAM bank in the low 32K; the high 32K is the last RAM bank
+reg [3:0] zeta_ram = 4'd0;
+reg [7:0] zeta_rom = 8'd0;
 initial begin
 	page[0] = 6'd0; page[1] = 6'd0; page[2] = 6'd0; page[3] = 6'd0;
 end
@@ -254,12 +268,16 @@ always @(posedge clk) begin
 	if (reset) begin
 		paging <= 1'b0;
 		rom_in <= 1'b1;
+		zeta_ram <= 4'd0;
+		zeta_rom <= 8'd0;
 		page[0] <= 6'd0; page[1] <= 6'd0; page[2] <= 6'd0; page[3] <= 6'd0;
 	end
 	else if (wr_stb) begin
 		if (z2 && a[7:2] == 6'b011110) page[a[1:0]] <= dout[5:0];
 		if (z2 && a[7:2] == 6'b011111) paging <= dout[0];
 		if (profile == P_CLASSIC && a[7:3] == 5'b00111) rom_in <= !rom_in;
+		if (zeta && a[7:2] == 6'b011110) zeta_ram <= dout[3:0];
+		if (zeta && a[7:2] == 6'b011111) zeta_rom <= dout;
 	end
 end
 
@@ -274,6 +292,12 @@ always @* begin
 		P_ROMWBW, P_EASY, P_SKZ, P_TINY: begin
 			is_rom = !z2_page[5];
 			phys = is_rom ? { rom_hi, z2_page[4:0], a[13:0] } : { 3'b001, z2_page[4:0], a[13:0] };
+		end
+		P_ZETA: begin
+			// ROM 0x380000 (ZETA_std.rom), RAM 0x080000 (banks 0-15), the high 32K = RAM bank 15
+			is_rom = !a[15] && !zeta_rom[7];
+			phys = is_rom ? { 3'b111, zeta_rom[3:0], a[14:0] } :
+				{ 3'b001, a[15] ? 4'hF : zeta_ram, a[14:0] };
 		end
 		P_CLASSIC: begin
 			is_rom = rom_in && a[15:14] == 2'b00;
@@ -298,9 +322,9 @@ end
 wire acia_sel = use_acia && a[7:1] == 7'b1000000;
 // the SIO/2: 80-83, on the Tiny Z80 18-1B
 wire [5:0] sio_base = tiny ? 6'b000110 : 6'b100000;
-wire sio_sel = !use_acia && a[7:2] == sio_base;
+wire sio_sel = sio_on && a[7:2] == sio_base;
 wire acia_rd_sel = use_acia && io_a[7:1] == 7'b1000000;
-wire sio_rd_sel = !use_acia && io_a[7:2] == sio_base;
+wire sio_rd_sel = sio_on && io_a[7:2] == sio_base;
 
 wire [7:0] acia_do, sio_do, sio_vector;
 wire acia_irq, sio_int_n;
@@ -316,18 +340,35 @@ rc2014_acia acia (
 // the Easy Z80 has the Zilog order (a[0] = 0: data): a[0] turned for rc2014_sio (a[0] = 1: data)
 wire [1:0] sio_a = rd_end ? io_a[1:0] : a[1:0];
 rc2014_sio sio (
-	.clk(clk), .reset(reset || use_acia), .ce(ser_ce),
+	.clk(clk), .reset(reset || !sio_on), .ce(ser_ce),
 	.a({ sio_a[1], sio_a[0] ^ easy }), .rd_stb(rd_end && sio_rd_sel), .wr_stb(wr_stb && sio_sel),
 	.din(dout), .dout(sio_do), .int_n(sio_int_n), .vector(sio_vector),
-	.tx_a(sio_tx_a), .rx_a(use_acia ? 1'b1 : rx_a),
-	.rxb_data(rxb_data), .rxb_wr(rxb_wr && !use_acia), .rxb_ready(sio_rxb_ready), .txb_data(txb_data), .txb_wr(sio_txb_wr), .txb_full(txb_full),
+	.tx_a(sio_tx_a), .rx_a(sio_on ? rx_a : 1'b1),
+	.rxb_data(rxb_data), .rxb_wr(rxb_wr && sio_on), .rxb_ready(sio_rxb_ready), .txb_data(sio_txb_data), .txb_wr(sio_txb_wr), .txb_full(txb_full),
 	.rts_a(), .rts_b(), .hold_a(hold_s[1])
 );
 wire sio_rxb_ready, sio_txb_wr;
-assign rxb_ready = sio_rxb_ready && !use_acia;
-assign txb_wr = sio_txb_wr && !use_acia;
+wire [7:0] sio_txb_data;
 
-assign tx_a = use_acia ? acia_tx : sio_tx_a;
+// the 16450 of the Zeta SBC (68-6F): the terminal line, or (zeta_usb) the USB serial port
+wire uart_sel = zeta && a[7:3] == 5'b01101;
+wire uart_rd_sel = zeta && io_a[7:3] == 5'b01101;
+wire [7:0] uart_do, uart_txb_data;
+wire uart_tx, uart_rxb_ready, uart_txb_wr;
+rc2014_uart uart (
+	.clk(clk), .reset(reset || !zeta), .ce(ser7_ce), .usb(zeta_usb),
+	.a(rd_end ? io_a[2:0] : a[2:0]), .rd_stb(rd_end && uart_rd_sel), .wr_stb(wr_stb && uart_sel),
+	.din(dout), .dout(uart_do),
+	.tx(uart_tx), .rx(zeta && !zeta_usb ? rx_a : 1'b1), .hold(hold_s[1]),
+	.rxb_data(rxb_data), .rxb_wr(rxb_wr && zeta), .rxb_ready(uart_rxb_ready),
+	.txb_data(uart_txb_data), .txb_wr(uart_txb_wr), .txb_full(txb_full)
+);
+
+assign rxb_ready = zeta ? uart_rxb_ready : sio_rxb_ready && sio_on;
+assign txb_wr = zeta ? uart_txb_wr : sio_txb_wr && sio_on;
+assign txb_data = zeta ? uart_txb_data : sio_txb_data;
+
+assign tx_a = zeta ? uart_tx : use_acia ? acia_tx : sio_tx_a;
 // the second SIO/2 (84-87): channel A = the ESP module; channel B has no line (its byte stream is
 // tied off: what it sends is dropped, it never receives)
 wire sio2_sel = a[7:2] == 6'b100001;
@@ -416,8 +457,9 @@ jt89 sn_r (
 	.wr_n(!(io_wr && a[7:0] == 8'hFB)), .cs_n(1'b0), .din(dout), .sound(sn_right), .ready()
 );
 
-wire kbd_sel = kbd_en && (a[7:0] == 8'h60 || a[7:0] == 8'h64);
-wire kbd_rd_sel = kbd_en && (io_a == 8'h60 || io_a == 8'h64);
+// not on the Zeta SBC: its ROM probes the ParPortProp at 60 (must read FF)
+wire kbd_sel = kbd_en && !zeta && (a[7:0] == 8'h60 || a[7:0] == 8'h64);
+wire kbd_rd_sel = kbd_en && !zeta && (io_a == 8'h60 || io_a == 8'h64);
 wire [7:0] kbd_do;
 rc2014_kbd8242 kbd (
 	.clk(clk), .reset(reset),
@@ -460,9 +502,11 @@ always @(posedge clk) begin
 end
 
 wire [7:0] rtc_port;
+// C0; the Zeta SBC has it at 70-77 (the same bits, RomWBW DSRTCMODE_STD)
+wire rtc_sel = a[7:0] == 8'hC0 || (zeta && a[7:3] == 5'b01110);
 rc2014_ds1302 ds1302 (
 	.clk(clk), .reset(reset),
-	.wr_stb(wr_stb && a[7:0] == 8'hC0), .din(dout), .dout(rtc_port),
+	.wr_stb(wr_stb && rtc_sel), .din(dout), .dout(rtc_port),
 	.rtc_a(rtc_a), .rtc_do(rtc_do), .rtc_di(rtc_di), .rtc_cs(rtc_cs), .rtc_wr_n(rtc_wr_n)
 );
 
@@ -494,8 +538,10 @@ always @(posedge clk) begin
 			din <= sio2_do;
 		else if (cf_sel)
 			din <= cf_card ? ide_q : cf_do;
-		else if (a[7:0] == 8'hC0)
+		else if (rtc_sel)
 			din <= rtc_port;
+		else if (uart_sel)
+			din <= uart_do;
 		else if (ctc_sel)
 			din <= ctc_do;
 		else if (profile == P_SKZ && a[7:0] == 8'h6D)

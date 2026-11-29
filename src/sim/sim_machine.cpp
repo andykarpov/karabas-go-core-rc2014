@@ -2,7 +2,8 @@
 // as rc2014_mem does) and the terminal line (115200 8N1 both ways): what the machine sends on
 // tx_a goes to stdout, the --key text is typed into rx_a.
 //
-//   --profile N        0 RomWBW 512K, 1 Classic, 2 Mini, 3 Easy Z80, 4 Z80-512K, 5 Tiny Z80
+//   --profile N        0 RomWBW 512K, 1 Classic, 2 Mini, 3 Easy Z80, 4 Z80-512K, 5 Tiny Z80, 6 Zeta SBC
+//   --zeta-usb         Zeta SBC: its 16450 on the USB serial port (--usb in, [B ...] out)
 //   --serial N         0 SIO/2, 1 ACIA (Classic / RomWBW / Z80-512K; Mini is always ACIA, Easy Z80 SIO/2)
 //   --turbo            Z80 at 14.7456 MHz
 //   --rom ADDR:FILE    load FILE into the SRAM at ADDR (repeat)
@@ -57,7 +58,7 @@ static int ps2_code(char c, int *shift) {
 
 int main(int argc, char **argv) {
 	Verilated::commandArgs(argc, argv);
-	int profile = 0, serial = 0, turbo = 0, trace_io = 0, mem_lat = 1;
+	int profile = 0, serial = 0, turbo = 0, trace_io = 0, mem_lat = 1, zeta_usb = 0;
 	FILE *cf = nullptr; uint64_t cf_size = 0;
 	uint64_t rtc_clocks = 50000000;   // the RTC second
 	double ms = 100;
@@ -72,6 +73,7 @@ int main(int argc, char **argv) {
 		if (a == "--profile") profile = atoi(next().c_str());
 		else if (a == "--serial") serial = atoi(next().c_str());
 		else if (a == "--turbo") turbo = 1;
+		else if (a == "--zeta-usb") zeta_usb = 1;
 		else if (a == "--ms") ms = atof(next().c_str());
 		else if (a == "--trace-io") trace_io = 1;
 		else if (a == "--rtc-ms") rtc_clocks = (uint64_t)(atof(next().c_str()) * CLK_HZ / 1000.0);
@@ -115,6 +117,7 @@ int main(int argc, char **argv) {
 	m->profile = profile;
 	m->serial = serial;
 	m->turbo = turbo;
+	m->zeta_usb = zeta_usb;
 	m->rx_a = 1;
 	m->hold_a = 0;
 	m->rxb_wr = 0;

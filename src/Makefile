@@ -18,7 +18,7 @@ PART = xc6slx25-ftg256-2
 BOARDS = go mini minig
 KG = rc2014.kg
 JSON = core.json
-ROMS = roms/kg/romwbw.rom roms/kg/classic.rom roms/kg/mini.rom roms/kg/easyz80.rom roms/kg/skz.rom roms/kg/tinyz80.rom
+ROMS = roms/kg/romwbw.rom roms/kg/classic.rom roms/kg/mini.rom roms/kg/easyz80.rom roms/kg/skz.rom roms/kg/tinyz80.rom roms/kg/zeta.rom
 ROM_WORK ?= /tmp/rc2014-roms
 
 # map / par options (cost table 2 by default, the rule of all the cores)

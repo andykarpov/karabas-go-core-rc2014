@@ -1,7 +1,7 @@
 {
     "id": "rc2014",
     "name": "RC2014",
-    "build": "26112902",
+    "build": "26112903",
     "visible": true,
     "type": "osd",
     "order": 41,
@@ -31,6 +31,10 @@
         {
             "filename": "roms/kg/tinyz80.rom",
             "address": 3145728
+        },
+        {
+            "filename": "roms/kg/zeta.rom",
+            "address": 3670016
         }
     ],
     "boards": {
@@ -46,7 +50,7 @@
         },
         "minig": {
             "link": 2,
-            "build": "26112902",
+            "build": "26112903",
             "bitstream": "karabas_minig.bin"
         }
     },
@@ -81,11 +85,26 @@
                 "Mini",
                 "Easy Z80",
                 "Z80-512K",
-                "Tiny Z80"
+                "Tiny Z80",
+                "Zeta SBC"
             ],
             "default": 0,
             "hotkey": "Menu+P",
             "index": 0
+        },
+        {
+            "type": "S",
+            "name": "Zeta UART",
+            "options": [
+                "Terminal",
+                "USB"
+            ],
+            "default": 0,
+            "index": 8,
+            "show_if": {
+                "item": "Profile",
+                "value": "Zeta SBC"
+            }
         },
         {
             "type": "S",
