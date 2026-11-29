@@ -36,7 +36,8 @@
      bank, its bit 7 = RAM in the low 32K, the high 32K = RAM bank 15), ROM 0x380000 (ZETA_std.rom),
      RAM 0x080000; Z80 at 8 MHz; the 16450 at 68-6F (rc2014_uart: the terminal line at 115200
      whatever the divisor, or zeta_usb = the USB serial port); the DS1302 at 70-77; no SIO / ACIA,
-     no interrupts (INTMODE 0); 60-63 (ParPortProp) read FF. The floppy controller: Ф14.
+     no interrupts (INTMODE 0); 60-63 (ParPortProp) read FF; the floppy controller at 30-3F
+     (rc2014_fdc: floppy.v + pcxt_fdd of core-pcxt, drives A / B = slots 2 / 3, PHYS_FDD: physical).
  ROM is never written (the write is dropped).
 
  I/O (A7..A0, the RC2014 decodes 8 bits):
@@ -71,7 +72,9 @@
  two Z80 clocks after MREQ, many clocks of clk later):
    mem_a byte address, mem_rd / mem_wr levels (mem_wr only for RAM), mem_wdata.
 */
-module rc2014_machine (
+module rc2014_machine #(
+	parameter PHYS_FDD = 0           // 1: the floppy drives of the Zeta can be physical ones (Karabas Go)
+) (
 	input wire clk,
 	input wire reset,            // the machine reset (power on, OSD Reset, profile change, ROM load)
 	input wire [2:0] profile,
@@ -133,6 +136,22 @@ module rc2014_machine (
 	output wire cf_led,
 	input wire power_reset,      // the power-on reset (the CF forgets its image only then)
 	input wire cf_card,          // 1: the CF card of the board (its IDE bus) instead of the image
+
+	// the floppy drives of the Zeta (rc2014_fdc): slots 2 / 3 of the file mounter; img_size,
+	// sdc_byte_addr, sdc_byte_in_data shared with the CF; busy / done / strobe only for slots 2 / 3
+	input wire [1:0] fdd_img_mounted,
+	output wire [1:0] fdd_sdc_rd,
+	output wire [1:0] fdd_sdc_wr,
+	output wire [31:0] fdd_sdc_sector,
+	input wire fdd_sdc_busy,
+	input wire fdd_sdc_done,
+	input wire fdd_sdc_byte_in_strobe,
+	output wire [7:0] fdd_sdc_byte_out_data,
+	// PHYS_FDD: CMD_IMG_PHYS of kg_mcu2 and the floppy pins (high = active)
+	input wire img_phys_wr,
+	input wire [15:0] img_phys,
+	input wire [3:0] fdd_in,
+	output wire [7:0] fdd_out,
 
 	// the IDE bus of the board (a real CF card in 8-bit mode)
 	output reg [2:0] ide_a = 3'd0,
@@ -467,6 +486,22 @@ rc2014_kbd8242 kbd (
 	.din(dout), .dout(kbd_do), .kbd_code(kbd_code), .kbd_wr(kbd_wr)
 );
 
+// ---------------------------------------------------------------- the floppy controller of the Zeta
+
+// 30-3F on the Zeta SBC (36 MSR, 37 data, 38 DIR, 3A latch); the strobe of a read at its start
+wire fdc_sel = zeta && a[7:4] == 4'h3;
+wire rd_start = io_rd && !io_rd_q;
+wire [7:0] fdc_do;
+rc2014_fdc #(.PHYS(PHYS_FDD)) fdc (
+	.clk(clk), .reset(reset || !zeta), .power_reset(power_reset),
+	.a(a[3:0]), .rd_stb(rd_start && fdc_sel), .wr_stb(wr_stb && fdc_sel), .din(dout), .dout(fdc_do),
+	.img_mounted(fdd_img_mounted), .img_size(img_size), .sdc_rd(fdd_sdc_rd), .sdc_wr(fdd_sdc_wr),
+	.sdc_sector(fdd_sdc_sector), .sdc_busy(fdd_sdc_busy), .sdc_done(fdd_sdc_done),
+	.sdc_byte_in_strobe(fdd_sdc_byte_in_strobe), .sdc_byte_addr(sdc_byte_addr), .sdc_byte_in_data(sdc_byte_in_data),
+	.sdc_byte_out_data(fdd_sdc_byte_out_data),
+	.img_phys_wr(img_phys_wr), .img_phys(img_phys), .fdd_in(fdd_in), .fdd_out(fdd_out)
+);
+
 // ---------------------------------------------------------------- CF, DS1302
 
 // the CF module decodes 10-17; the Tiny Z80 has it at 90-97: bit 7 turned for it
@@ -542,6 +577,8 @@ always @(posedge clk) begin
 			din <= rtc_port;
 		else if (uart_sel)
 			din <= uart_do;
+		else if (fdc_sel)
+			din <= fdc_do;
 		else if (ctc_sel)
 			din <= ctc_do;
 		else if (profile == P_SKZ && a[7:0] == 8'h6D)

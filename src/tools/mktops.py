@@ -248,17 +248,26 @@ def go(s):
             " RC2014 core for Karabas Go (VGA, PCM5102). Made by tools/mktops.py from\n"
             " karabas_minig_top.v (do not edit: change that one and run it): the same except the pins, the MCU\n"
             " link (MCU_SCK not on a clock pin) and the video: 24 bit RGB to the VGA DAC with its pixel clock on\n"
-            " V_CLK (clk_25), the FT812 off that bus (FT_OE_N = 1), no HDMI. The floppy connector is not used\n"
-            " (its outputs 0).\n" + CORE_LINE, "header")
+            " V_CLK (clk_25), the FT812 off that bus (FT_OE_N = 1), no HDMI. The floppy connector: the physical\n"
+            " drives of the Zeta SBC floppy controller (PHYS_FDD, pcxt_fdd_phys).\n" + CORE_LINE, "header")
     s = ports(s, GO_PORTS)
     s = common(s)
     s = sub(s, "assign ADC_CLK = 1'b0;\nassign ADC_BCK = 1'bz;\nassign ADC_LRCK = 1'bz;\n",
             "assign FT_OE_N = 1'b1;     // the FT812 does not drive the video DAC\n"
             "assign BEEPER = 1'b0;\n"
-            "assign DAC_MUTE = 1'b1;    // soft mute of the PCM5102: 1 = sound on\n\n"
-            "// the floppy connector is not used: its outputs 0 (the board inverts them: high = active)\n"
-            "assign FDC_DRIVE = 2'b00;\nassign FDC_MOTOR = 1'b0;\nassign FDC_DIR = 1'b0;\nassign FDC_STEP = 1'b0;\n"
-            "assign FDC_WDATA = 1'b0;\nassign FDC_WGATE = 1'b0;\nassign FDC_SIDE_N = 1'b0;\n", "unused Go")
+            "assign DAC_MUTE = 1'b1;    // soft mute of the PCM5102: 1 = sound on\n", "unused Go")
+    # the floppy connector: the physical drives of the Zeta floppy controller (pcxt_fdd_phys, high =
+    # active at the pins: the board inverts them; FDC_SIDE_N is SIDE1 there, 1: head 1)
+    s = sub(s, "// PHYS_FDD (Karabas Go): CMD_IMG_PHYS and the floppy pins; here none\n"
+               "wire img_phys_wr = 1'b0;\nwire [15:0] img_phys = 16'd0;\nwire [3:0] fdd_in = 4'd0;\nwire [7:0] fdd_out;\n",
+            "// PHYS_FDD: CMD_IMG_PHYS of kg_mcu2 and the floppy pins (high = active at the pins: the board\n"
+            "// inverts them; FDC_SIDE_N is SIDE1 there, 1: head 1)\n"
+            "wire img_phys_wr;\nwire [15:0] img_phys;\nwire [3:0] fdd_in = { FDC_RDATA, FDC_WPRT, FDC_TR00, FDC_INDEX };\n"
+            "wire [7:0] fdd_out;\n"
+            "assign { FDC_WDATA, FDC_WGATE, FDC_SIDE_N, FDC_STEP, FDC_DIR, FDC_MOTOR, FDC_DRIVE[1], FDC_DRIVE[0] } = fdd_out;\n",
+            "Go floppy pins")
+    s = sub(s, ".IMG_WP(), .IMG_PHYS_WR(), .IMG_PHYS(),", ".IMG_WP(), .IMG_PHYS_WR(img_phys_wr), .IMG_PHYS(img_phys),", "Go IMG_PHYS")
+    s = sub(s, "rc2014_machine #(.PHYS_FDD(0)) machine (", "rc2014_machine #(.PHYS_FDD(1)) machine (", "Go PHYS_FDD")
     s = sub(s, "// the clock of the FT812\n"
                "ODDR2 oddr_ft_clk (.Q(FT_CLK_OUT), .C0(clk_8), .C1(~clk_8), .CE(1'b1), .D0(1'b1), .D1(1'b0), .R(1'b0), .S(1'b0));\n",
             "// the pixel clock of the VGA DAC, inverted: the DAC takes the pixel on the rising V_CLK, the middle of the pixel\n"
