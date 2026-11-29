@@ -1,7 +1,7 @@
 {
     "id": "rc2014",
     "name": "RC2014",
-    "build": "26112903",
+    "build": "26112904",
     "visible": true,
     "type": "osd",
     "order": 41,
@@ -50,7 +50,7 @@
         },
         "minig": {
             "link": 2,
-            "build": "26112903",
+            "build": "26112904",
             "bitstream": "karabas_minig.bin"
         }
     },
@@ -81,8 +81,13 @@
             "dir": "/rc2014",
             "hotkey": "Menu+F3",
             "physical": 1,
-            "boards": ["go"],
-            "show_if": {"item": "Profile", "value": "Zeta SBC"}
+            "boards": [
+                "go"
+            ],
+            "show_if": {
+                "item": "Profile",
+                "value": "Zeta SBC"
+            }
         },
         {
             "type": "F",
@@ -92,8 +97,13 @@
             "dir": "/rc2014",
             "hotkey": "Menu+F4",
             "physical": 1,
-            "boards": ["go"],
-            "show_if": {"item": "Profile", "value": "Zeta SBC"}
+            "boards": [
+                "go"
+            ],
+            "show_if": {
+                "item": "Profile",
+                "value": "Zeta SBC"
+            }
         },
         {
             "type": "F",
@@ -102,8 +112,14 @@
             "extensions": ".img",
             "dir": "/rc2014",
             "hotkey": "Menu+F3",
-            "boards": ["mini", "minig"],
-            "show_if": {"item": "Profile", "value": "Zeta SBC"}
+            "boards": [
+                "mini",
+                "minig"
+            ],
+            "show_if": {
+                "item": "Profile",
+                "value": "Zeta SBC"
+            }
         },
         {
             "type": "F",
@@ -112,8 +128,14 @@
             "extensions": ".img",
             "dir": "/rc2014",
             "hotkey": "Menu+F4",
-            "boards": ["mini", "minig"],
-            "show_if": {"item": "Profile", "value": "Zeta SBC"}
+            "boards": [
+                "mini",
+                "minig"
+            ],
+            "show_if": {
+                "item": "Profile",
+                "value": "Zeta SBC"
+            }
         },
         {
             "type": "-"
