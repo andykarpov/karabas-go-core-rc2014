@@ -196,6 +196,46 @@ ESP8266 платы как модем AT на последовательном п
 
 Сделано (2026-11-19, 26111909): второй SIO/2 на 84-87 (RomWBW находит сам: SIO2 / SIO3; Fuzix — tty7 / tty8 при консоли TMS, tty3 / tty4 при терминале), канал A — UART ESP8266 платы (115200, RTS SIO → CTS модуля), канал B не подключён. Пункт OSD *Wi-Fi* (Off / On, по умолчанию Off; одобрен пользователем): при Off приём от модуля отключён и CTS закрыт. Причина: эхо AT модуля и эхо открытого tty Fuzix бесконечно пересылают друг другу символы — после «Enabling interrupts» Fuzix почти вставал (найдено сборками без SIO2 и с RX = 1). У канала A второго SIO буфер приёма 1 КБ в BRAM (`RXBUF_A` в rc2014_sio.v) перед 3-байтным FIFO: Fuzix не управляет RTS на SIO, а вывод на TMS держит прерывания дольше трёх символов — без буфера терялась большая часть ответа (`OK` → `O`). В Fuzix перед включением: `cat /dev/tty7 &`, `stty -echo -ixon </dev/tty7` (в шуме загрузки модуля бывает XOFF — запись в tty7 повисала). Плата Mini G: `AT` → `OK`, `AT+GMR` целиком (AT 1.7.6.0, SDK 3.0.6), `WIFI CONNECTED / GOT IP`. Mini G 10 908 LUT (72 %), 91 % slices; Mini 10 868 (72 %) / 87 %; Go 9 385 (62 %) / 84 %; тайминги сходятся. Не сделано: telnet / ZMP из CP/M (программы RomWBW, проверка — потом).
 
+### Платы Сергея Киселёва — профили (пользователь 2026-11-29)
+
+Решения: профилями к этому ядру добавляем **Zeta SBC (V1), Easy Z80, Tiny Z80, Z80-512K** (Zeta SBC V2 и Flock — не делаем). Консоль — штатный VT100, плюс вывод на USB Serial (CDC 1 прошивки): у Easy / Tiny / Z80-512K — второй канал SIO, как сейчас; у Zeta (один 16550) — пункт OSD «Terminal / USB» переключает линию 16550. ROM — стоковые `*_std` из пакета RomWBW 3.6.0 (`ZETA_std`, `EZZ80_easy_std`, `EZZ80_tiny_std`, `RCZ80_skz_std`), своя сборка — только если стоковый не заработает. FDC9266 Zeta делаем (образы на SD, на Go — и настоящий дисковод).
+
+| | Zeta SBC (V1) | Easy Z80 | Tiny Z80 | Z80-512K |
+|---|---|---|---|---|
+| CPU | 8 МГц | 10 МГц | 16 МГц (Z84C15) | 7,3728 МГц |
+| Память | `MM_SBC`: страница ОЗУ 78, ПЗУ 7C | `MM_Z2` (как RomWBW 512K) | `MM_Z2` | `MM_Z2` |
+| Последовательный | 16550 на 68 (1,8432 МГц) | SIO/2 на 80 (1,8432 МГц) | SIO на 18 | SIO/2 на 80, делитель `SKZDIV` |
+| Прерывания | нет (`INTMODE 0`) | CTC 88, IM2 daisy chain | CTC 10, IM2 | IM1 |
+| Диски | PPIDE (8255 на 60), FDC9266 (`FDMODE_ZETA`) | CF на 10 | CF на 90 | CF на 10 |
+| Прочее | DS1302 на 70 | сторожевой таймер `WDOG_EZZ80` | регистры EIPC Z84C15 (WCR / MCR / WDT) | `WDOG_SKZ` |
+
+Таблица — из конфигов RomWBW (`cfg_*.asm`, `*_std.asm`); точные биты (MM_SBC, EIPC, SKZ, Zeta FDC) уточняются в Ф10 по `hbios.asm` / `fd.asm`. Эталон: EmulatorKit `rc2014` (платы EASYZ80 / TINYZ80); для Zeta и Z80-512K эталона нет — только симуляция. Готовые блоки: CTC (core-next `ctc.vhd` / core-sprinter `sp_ctc_ch.v`), 16550 (core-next186 `gh_uart_16550`), u765 (core-cpc), hdf_ata (16-битный режим для PPIDE).
+
+### Ф10 — замер (ветка f10-sbc-measure)
+Порты по исходникам HBIOS, стоковые ROM, эталонные прогоны EmulatorKit (Easy, Tiny), XST новых блоков (CTC, 16550, 8255 + PPIDE, обвязка Z84C15, u765) — сначала проверка, влезает ли (Mini G 87 % slices), время старта с +2 МБ ROM в `.kg`.
+
+Итоги Ф10 (2026-11-29):
+- Стоковые ROM 3.6.0 грузятся до CP/M 2.2 с ROM-диска на эталонах: `EZZ80_easy_std` (EmulatorKit `rc2014 -m easyz80`), `EZZ80_tiny_std` (`-m tinyz80`), `RCZ80_skz_std` (`-b -s`, как обычная 512K), `ZETA_std` (EmulatorKit `rbcv2` = RetroBrew SBC v2: MM_SBC, 16550 на 68, DS1302 на 70). Выводы в `sim/ref/{easyz80,tinyz80,skz,zeta}_rom.txt`, прогон — `tools/emu_ref.sh`.
+- Список устройств, который печатают ROM: Easy — CTC 88, SIO 80/82, DS1302 C0, IDE 10, сторожевой таймер EZZ80 на 6F (включается, ядру — пустой порт), опросы отсутствующих (LCD DA, FD 50, PPIDE 20, SD-PIO 69, CH 3C/3E) должны читать FF. Tiny — то же, CTC 10, SIO 18/1A, IDE 90. Z80-512K — SIO 80/82 (режим RC), ACIA-опрос на 80, порт 6D (делитель UART, бит 5 — сторожевой таймер, читается обратно), сторожевой таймер SKZ на 6F выключен (нет таймера). Zeta — UART 16450/16550 на 68, DS1302 на 70, FD режим ZETA на 36 (MSR 36, DATA 37, DIR 38, DOR 3A, DMA 3C; бит мотора инвертирован), PPP на 60 (нет). **PPIDE в стоковом ZETA_std выключен** -> 8255 / PPIDE для Zeta не делаем; диски Zeta = RAM / ROM-диск + дисковод.
+- MM_SBC (Zeta): нижние 32K = банк ПЗУ (7C & 1F, банки по 32K) или, если бит 7 порта 7C = 1, банк ОЗУ (78); верхние 32K — постоянный последний банк ОЗУ (63 в нумерации `rbcv2`).
+- Z84C15 (Tiny): модель есть в core-sprinter (`sp_z84c15.v`: CTC 4 канала + IUS / RETI daisy chain, SCRP / SCDP, F0 / F1 / F4 игнор), но SIO там только приём без прерываний -> берём оттуда CTC и daisy chain, SIO — наш `rc2014_sio`.
+- XST `u765` (core-cpc, отдельно): 3974 LUT, 984 FF, 3 RAMB16, 57 МГц. Это формат CPC DSK / EDSK, а дискеты RomWBW — сырые `.img` 1,44 МБ. Ядро сейчас 10,0k LUT (66 %) / 87 % slices на Mini G -> u765 целиком не влезает. Варианты для Ф14 — решение пользователя.
+
+### Ф11 — Easy Z80 и Z80-512K (ветка f11-easy-skz)
+CTC с IM2 daisy chain, SIO на 80 (B — CDC 1), сторожевые таймеры, профили в OSD; Mini G.
+
+### Ф12 — Tiny Z80 (ветка f12-tiny)
+Z84C15: CTC 10, SIO 18, регистры EIPC, CF на 90, 16 МГц.
+
+### Ф13 — Zeta SBC (ветка f13-zeta)
+MM_SBC, 16550 на 68 (OSD Terminal / USB), DS1302 на 70 (PPIDE не нужен: в стоковом ROM его нет).
+
+### Ф14 — дисковод Zeta (ветка f14-zeta-fdc)
+Решение пользователя 2026-11-29: свой малый 765 (команды RomWBW `fd.asm`: SPECIFY, RECALIBRATE, SEEK, SENSE INTERRUPT / DRIVE, READ / WRITE DATA, FORMAT, READ ID) на сырых `.img` 1,44 МБ через img_sdc, оценка ~1-1,5k LUT, и в той же фазе — настоящий дисковод на Go (пины FDC_*, источник в OSD: образ / дисковод; уточнено пользователем 2026-11-29, прежняя запись «Go — в беклог» ушла случайно).
+
+### Ф15 — Go / Mini и релиз (ветка f15-release)
+Сборка всех плат, README en / ru, релиз.
+
 ## OSD (набросок, показать пользователю до мержа Ф1)
 
 Ф1 (core.json, одобрено пользователем 2026-11-19): Profile (RomWBW 512K / Classic / Mini), Serial (SIO/2 / ACIA; Mini всегда ACIA), CPU (7.37 / 14.75 MHz), Colour (Amber / Green / White, как у pdp2026), Reset (Menu+F12). Потом: Console (Terminal / TMS9918, Ф3), CF image (Ф2).
