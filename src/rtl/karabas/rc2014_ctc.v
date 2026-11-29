@@ -101,19 +101,19 @@ endmodule
 // Counter mode: every active edge of TRG decrements; timer mode: every 16 / 256 ticks of the system clock (SYS_CE,
 // the Z80 clock). At 1 -> reload from the time constant and a ZC/TO pulse (constant 0 = 256). A new constant
 // without a reset takes effect at the next reload. Read = the down counter.
-// TRG is a level sampled on CLK.
+// TRG is a level sampled on CLK. (karabas: the ports typed as wire for `default_nettype none.)
 module rc2014_ctc_ch (
-	input            CLK,
-	input            RESET,
-	input            SYS_CE,
-	input            WR,
-	input      [7:0] DI,
-	input            TRG,
-	output     [7:0] Q,
-	output reg       ZC = 1'b0,
-	output           IE,
-	output           VEC_WR,
-	output           INT_OFF
+	input  wire       CLK,
+	input  wire       RESET,
+	input  wire       SYS_CE,
+	input  wire       WR,
+	input  wire [7:0] DI,
+	input  wire       TRG,
+	output wire [7:0] Q,
+	output reg        ZC = 1'b0,
+	output wire       IE,
+	output wire       VEC_WR,
+	output wire       INT_OFF
 );
 	reg  [7:0] ctrl = 8'd0, tc = 8'd0, cnt = 8'd0, pre = 8'd0;
 	reg        wait_tc = 1'b0, run = 1'b0, armed = 1'b0;
