@@ -2,7 +2,7 @@
 // as rc2014_mem does) and the terminal line (115200 8N1 both ways): what the machine sends on
 // tx_a goes to stdout, the --key text is typed into rx_a.
 //
-//   --profile N        0 RomWBW 512K, 1 Classic, 2 Mini, 3 Easy Z80, 4 Z80-512K
+//   --profile N        0 RomWBW 512K, 1 Classic, 2 Mini, 3 Easy Z80, 4 Z80-512K, 5 Tiny Z80
 //   --serial N         0 SIO/2, 1 ACIA (Classic / RomWBW / Z80-512K; Mini is always ACIA, Easy Z80 SIO/2)
 //   --turbo            Z80 at 14.7456 MHz
 //   --rom ADDR:FILE    load FILE into the SRAM at ADDR (repeat)
