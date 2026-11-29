@@ -2,8 +2,8 @@
 // as rc2014_mem does) and the terminal line (115200 8N1 both ways): what the machine sends on
 // tx_a goes to stdout, the --key text is typed into rx_a.
 //
-//   --profile N        0 RomWBW 512K, 1 Classic, 2 Mini
-//   --serial N         0 SIO/2, 1 ACIA (Classic / RomWBW; Mini is always ACIA)
+//   --profile N        0 RomWBW 512K, 1 Classic, 2 Mini, 3 Easy Z80, 4 Z80-512K
+//   --serial N         0 SIO/2, 1 ACIA (Classic / RomWBW / Z80-512K; Mini is always ACIA, Easy Z80 SIO/2)
 //   --turbo            Z80 at 14.7456 MHz
 //   --rom ADDR:FILE    load FILE into the SRAM at ADDR (repeat)
 //   --ms N             simulated time (ms)
@@ -11,6 +11,9 @@
 //   --mem-lat N        clocks from mem_a to mem_rdata (1 = rc2014_mem with a 0 ns SRAM; the board: 2)
 //   --cf FILE          the CF image (device 0, the file mounter of kg_mcu2 modelled: a sector in ~40 us)
 //   --trace-io         print every I/O access (port, data) to stderr
+//   --rtc-ms N         the RTC second lasts N ms of the model (default 1000): RomWBW waits for two
+//                      DS1302 seconds to measure the CPU clock; a short second boots faster (the
+//                      MHz it prints is then wrong)
 //   --fill-random      the SRAM random before the ROMs are loaded (as after power on; give it first)
 //   --usb MS:TEXT      bytes into SIO/2 channel B (the USB serial port, as kg_mcu2 port 0); its
 //                      output goes to stderr as [B ...] at the end
@@ -56,6 +59,7 @@ int main(int argc, char **argv) {
 	Verilated::commandArgs(argc, argv);
 	int profile = 0, serial = 0, turbo = 0, trace_io = 0, mem_lat = 1;
 	FILE *cf = nullptr; uint64_t cf_size = 0;
+	uint64_t rtc_clocks = 50000000;   // the RTC second
 	double ms = 100;
 	std::vector<Key> keys, usb, kbd;
 	int tms = 0, joy1 = 0, joy2 = 0;
@@ -70,6 +74,7 @@ int main(int argc, char **argv) {
 		else if (a == "--turbo") turbo = 1;
 		else if (a == "--ms") ms = atof(next().c_str());
 		else if (a == "--trace-io") trace_io = 1;
+		else if (a == "--rtc-ms") rtc_clocks = (uint64_t)(atof(next().c_str()) * CLK_HZ / 1000.0);
 		else if (a == "--mem-lat") mem_lat = atoi(next().c_str());
 		else if (a == "--cf") {
 			std::string f = next();
@@ -185,7 +190,7 @@ int main(int argc, char **argv) {
 
 		// the RTC RAM: the seconds tick (BCD, as the firmware sets them), rtc_a -> rtc_do a clock later,
 		// writes of the core
-		if (t % 50000000 == 49999999) {
+		if (t % rtc_clocks == rtc_clocks - 1) {
 			uint8_t sec = rtc[0];
 			sec = ((sec & 0x0F) == 9) ? (uint8_t)((sec & 0xF0) + 0x10) : (uint8_t)(sec + 1);
 			if (sec >= 0x60) { sec = 0; rtc[1] = ((rtc[1] & 0x0F) == 9) ? (uint8_t)((rtc[1] & 0xF0) + 0x10) : (uint8_t)(rtc[1] + 1); }

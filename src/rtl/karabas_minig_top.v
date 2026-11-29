@@ -3,7 +3,7 @@
 
 /*
  RC2014 core for Karabas Mini rev.G (HDMI, PCM5102): a Z80 RC2014 (rc2014_machine: the memory
- cards of three profiles, ACIA / SIO/2) with a built-in VT100 terminal on the serial line, and the
+ cards of the profiles, ACIA / SIO/2, the Easy Z80 / Z80-512K boards of Sergey Kiselev) with a built-in VT100 terminal on the serial line, and the
  board glue of karabas-go-modules.
 
  Clocks (rc2014_clocks, one PLL): clk_50 (the machine, the SRAM, the MCU link, the DAC, the video
@@ -330,7 +330,7 @@ assign FT_SPI_MOSI = ft_spi_on ? ft_mosi : 1'b1;
 
 // ------------------------------------------------------------------ soft switches, reset
 
-wire [1:0] sw_profile = sw[0*8 +: 2];
+wire [2:0] sw_profile = sw[0*8 +: 3];
 wire sw_serial = sw[1*8];
 wire sw_turbo = sw[2*8];
 wire [1:0] sw_colour = sw[3*8 +: 2];
@@ -343,16 +343,17 @@ wire loading;
 
 // the profile and the serial card are taken while the machine is in reset; a change of either (or
 // the Reset item, or a ROM load) resets the machine for about 1.3 ms (16 bits of clk_50)
-reg [1:0] profile = 2'd0;
+reg [2:0] profile = 3'd0;
+wire [2:0] sw_profile_ok = sw_profile > 3'd4 ? 3'd0 : sw_profile;   // 0-4 (RomWBW 512K .. Z80-512K)
 reg serial = 1'b0;
 reg cf_card = 1'b0;
 reg tms = 1'b0;
 reg [15:0] rst_cnt = 16'd0;
 reg machine_reset = 1'b1;
 always @(posedge clk_50) begin
-	if (areset || loading || sw_reset || sw_profile != profile || sw_serial != serial || sw_cf_card != cf_card || sw_tms != tms) begin
+	if (areset || loading || sw_reset || sw_profile_ok != profile || sw_serial != serial || sw_cf_card != cf_card || sw_tms != tms) begin
 		rst_cnt <= 16'd0;
-		profile <= sw_profile == 2'd3 ? 2'd0 : sw_profile;
+		profile <= sw_profile_ok;
 		serial <= sw_serial;
 		cf_card <= sw_cf_card;
 		tms <= sw_tms;
@@ -638,9 +639,9 @@ hdmi_tx #(.SAMPLE_FREQ(48000)) hdmi (
 
 // ------------------------------------------------------------------ debug
 
-// DEBUG_ADDR: the address of the Z80; DEBUG_DATA: { loading, reset, profile, serial, turbo, xoff, rts, XOFF count }
+// DEBUG_ADDR: the address of the Z80; DEBUG_DATA: { loading, reset, profile, serial, turbo, xoff, rts, XOFF count (7 bits) }
 assign dbg_addr = cpu_a;
 always @(posedge clk_50)
-	dbg_data <= { loading, machine_reset, profile, serial, sw_turbo, term_xoff, term_rts, xoff_count };
+	dbg_data <= { loading, machine_reset, profile, serial, sw_turbo, term_xoff, term_rts, xoff_count[6:0] };
 
 endmodule
