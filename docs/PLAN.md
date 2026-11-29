@@ -231,7 +231,7 @@ Z84C15: CTC 10, SIO 18, регистры EIPC, CF на 90, 16 МГц.
 MM_SBC, 16550 на 68 (OSD Terminal / USB), DS1302 на 70 (PPIDE не нужен: в стоковом ROM его нет).
 
 ### Ф14 — дисковод Zeta (ветка f14-zeta-fdc)
-FDC9266 (u765) на образах SD, на Go — настоящий дисковод.
+Решение пользователя 2026-11-29: свой малый 765 (команды RomWBW `fd.asm`: SPECIFY, RECALIBRATE, SEEK, SENSE INTERRUPT / DRIVE, READ / WRITE DATA, FORMAT, READ ID) на сырых `.img` 1,44 МБ через img_sdc, оценка ~1-1,5k LUT. Настоящий дисковод на Go — в беклог.
 
 ### Ф15 — Go / Mini и релиз (ветка f15-release)
 Сборка всех плат, README en / ru, релиз.
