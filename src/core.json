@@ -1,7 +1,7 @@
 {
     "id": "rc2014",
     "name": "RC2014",
-    "build": "26111909",
+    "build": "26112901",
     "visible": true,
     "type": "osd",
     "order": 41,
@@ -19,6 +19,14 @@
         {
             "filename": "roms/kg/mini.rom",
             "address": 1114112
+        },
+        {
+            "filename": "roms/kg/easyz80.rom",
+            "address": 2097152
+        },
+        {
+            "filename": "roms/kg/skz.rom",
+            "address": 2621440
         }
     ],
     "boards": {
@@ -34,7 +42,7 @@
         },
         "minig": {
             "link": 2,
-            "build": "26111909",
+            "build": "26112901",
             "bitstream": "karabas_minig.bin"
         }
     },
@@ -66,7 +74,9 @@
             "options": [
                 "RomWBW 512K",
                 "Classic",
-                "Mini"
+                "Mini",
+                "Easy Z80",
+                "Z80-512K"
             ],
             "default": 0,
             "hotkey": "Menu+P",
@@ -107,7 +117,7 @@
             "type": "S",
             "name": "CPU",
             "options": [
-                "7.37 MHz",
+                "Standard",
                 "14.75 MHz"
             ],
             "default": 0,
