@@ -9,8 +9,9 @@
  per track sets them, as a real disk would). Everything else as MiSTer.
  karabas (core-rc2014, copied from core-pcxt 3453ae7): a non-DMA read / write without MT ends at
  EOT on any head (cmd_read_write_was_ndma_terminal), as the 765 (the Zeta SBC, RomWBW fd.asm);
- the drive busy bits of the MSR (in_seek_mode) end at the SENSE INTERRUPT STATUS of the seek end
- (they stayed set until a reset: RomWBW reads only at MSR = F0); the soft reset (DOR bit 2, the
+ the drive busy bits of the MSR (in_seek_mode) end at the end of the seek or at the SENSE
+ INTERRUPT STATUS that takes it (they stayed set until a reset: RomWBW reads only at MSR = F0;
+ board, BASIC polling: SENSE 20 and still MSR 81); the soft reset (DOR bit 2, the
  Zeta latch bit 7) also ends a command in progress (state, execute_ndma, command_left): a non-DMA
  read left by the software stayed forever (MSR E0) and no command was taken.
 */
@@ -317,8 +318,11 @@ always @(posedge clk) begin
 	if(~rst_n | sw_reset)          in_seek_mode <= 4'b0000;
 	else if(cmd_recalibrate_start) in_seek_mode <= 4'b0001 << io_writedata[0];
 	else if(cmd_seek_start)        in_seek_mode <= 4'b0001 << command[0];
-	// karabas (core-rc2014): the drive busy bits of the MSR end with the SENSE INTERRUPT STATUS
-	// that takes the end of the seek (the 765); RomWBW fd.asm waits for MSR = F0 in a read
+	// karabas (core-rc2014): the drive busy bits of the MSR end with the seek (delay_last_cycle;
+	// the 765 keeps them until the SENSE INTERRUPT STATUS, but here a SENSE sent during the seek
+	// gets its reply overwritten with 20 at the seek end and the pending interrupt is then lost,
+	// so they stayed set: RomWBW fd.asm reads only at MSR = F0), or with a SENSE that takes it
+	else if(delay_last_cycle)                                    in_seek_mode <= 4'b0000;
 	else if(cmd_sense_interrupt_status_start && pending_interrupt) in_seek_mode <= 4'b0000;
 end
 
