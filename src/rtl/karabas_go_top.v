@@ -8,7 +8,7 @@
  V_CLK (clk_25), the FT812 off that bus (FT_OE_N = 1), no HDMI. The floppy connector is not used
  (its outputs 0).
  A Z80 RC2014 (rc2014_machine: the memory
- cards of the profiles, ACIA / SIO/2, the Easy Z80 / Z80-512K / Tiny Z80 boards of Sergey Kiselev) with a built-in VT100 terminal on the serial line, and the
+ cards of the profiles, ACIA / SIO/2, the Easy Z80 / Z80-512K / Tiny Z80 / Zeta SBC boards of Sergey Kiselev) with a built-in VT100 terminal on the serial line, and the
  board glue of karabas-go-modules.
 
  Clocks (rc2014_clocks, one PLL): clk_50 (the machine, the SRAM, the MCU link, the DAC, the video
@@ -248,7 +248,7 @@ wire [1:0] ld_kind;
 wire [7:0] ld_data, ld_slot;
 wire [31:0] ld_addr;
 wire ld_active, ld_wr;
-wire [8*8-1:0] sw;
+wire [9*8-1:0] sw;
 wire dvi_only;
 wire ft_cs_n, ft_mosi, ft_spi_on;
 wire [15:0] dbg_addr;
@@ -290,7 +290,7 @@ wire [5:0] joy1 = { joy_l[7], joy_l[6], joy_l[4], joy_l[3], joy_l[2], joy_l[1] }
 wire [5:0] joy2 = { joy_r[7], joy_r[6], joy_r[4], joy_r[3], joy_r[2], joy_r[1] };
 
 kg_mcu2 #(
-	.SW_N(8),
+	.SW_N(9),
 	.CS_FILTER(3),
 	.CAPS(16'h0000),
 	.ENABLE_OSD(1),
@@ -360,13 +360,14 @@ wire sw_reset = sw[4*8];
 wire sw_cf_card = sw[5*8];
 wire sw_tms = sw[6*8];
 assign sw_wifi = sw[7*8];
+wire sw_zeta_usb = sw[8*8];   // Zeta SBC: its 16450 on the terminal (0) or the USB serial port (1)
 
 wire loading;
 
 // the profile and the serial card are taken while the machine is in reset; a change of either (or
 // the Reset item, or a ROM load) resets the machine for about 1.3 ms (16 bits of clk_50)
 reg [2:0] profile = 3'd0;
-wire [2:0] sw_profile_ok = sw_profile > 3'd5 ? 3'd0 : sw_profile;   // 0-5 (RomWBW 512K .. Tiny Z80)
+wire [2:0] sw_profile_ok = sw_profile > 3'd6 ? 3'd0 : sw_profile;   // 0-6 (RomWBW 512K .. Zeta SBC)
 reg serial = 1'b0;
 reg cf_card = 1'b0;
 reg tms = 1'b0;
@@ -415,6 +416,7 @@ rc2014_machine machine (
 	.profile(profile),
 	.serial(serial),
 	.turbo(sw_turbo),
+	.zeta_usb(sw_zeta_usb),
 	.mem_a(mem_a),
 	.mem_rd(mem_rd),
 	.mem_wr(mem_wr),
