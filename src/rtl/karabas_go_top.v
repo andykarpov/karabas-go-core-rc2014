@@ -5,8 +5,8 @@
  RC2014 core for Karabas Go (VGA, PCM5102). Made by tools/mktops.py from
  karabas_minig_top.v (do not edit: change that one and run it): the same except the pins, the MCU
  link (MCU_SCK not on a clock pin) and the video: 24 bit RGB to the VGA DAC with its pixel clock on
- V_CLK (clk_25), the FT812 off that bus (FT_OE_N = 1), no HDMI. The floppy connector is not used
- (its outputs 0).
+ V_CLK (clk_25), the FT812 off that bus (FT_OE_N = 1), no HDMI. The floppy connector: the physical
+ drives of the Zeta SBC floppy controller (PHYS_FDD, pcxt_fdd_phys).
  A Z80 RC2014 (rc2014_machine: the memory
  cards of the profiles, ACIA / SIO/2, the Easy Z80 / Z80-512K / Tiny Z80 / Zeta SBC boards of Sergey Kiselev) with a built-in VT100 terminal on the serial line, and the
  board glue of karabas-go-modules.
@@ -173,15 +173,6 @@ assign UART_CTS = !(esp_rts && sw_wifi);
 assign FT_OE_N = 1'b1;     // the FT812 does not drive the video DAC
 assign BEEPER = 1'b0;
 assign DAC_MUTE = 1'b1;    // soft mute of the PCM5102: 1 = sound on
-
-// the floppy connector is not used: its outputs 0 (the board inverts them: high = active)
-assign FDC_DRIVE = 2'b00;
-assign FDC_MOTOR = 1'b0;
-assign FDC_DIR = 1'b0;
-assign FDC_STEP = 1'b0;
-assign FDC_WDATA = 1'b0;
-assign FDC_WGATE = 1'b0;
-assign FDC_SIDE_N = 1'b0;
 assign MIDI_TX = 1'b1;
 assign ESP_RESET_N = 1'bz;
 assign ESP_BOOT_N = 1'bz;
@@ -273,6 +264,22 @@ wire [31:0] hdf_sector;
 wire [7:0] hdf_out_data;
 wire hdf_own = sdc_slot[2:1] == 2'b10;
 wire cf_led;
+// the floppy drives of the Zeta (rc2014_fdc): slot 2 = drive A, slot 3 = drive B
+wire [1:0] fdd_rd, fdd_wr;
+wire [31:0] fdd_sector;
+wire [7:0] fdd_out_data;
+wire fdd_own = sdc_slot[2:1] == 2'b01;
+// one request at a time (the Zeta profile uses only the floppies, the others only the CF): the
+// sector of the one that asks
+wire [31:0] sdc_sector = (|fdd_rd || |fdd_wr) ? fdd_sector : hdf_sector;
+wire [7:0] sdc_out_data = fdd_own ? fdd_out_data : hdf_out_data;
+// PHYS_FDD: CMD_IMG_PHYS of kg_mcu2 and the floppy pins (high = active at the pins: the board
+// inverts them; FDC_SIDE_N is SIDE1 there, 1: head 1)
+wire img_phys_wr;
+wire [15:0] img_phys;
+wire [3:0] fdd_in = { FDC_RDATA, FDC_WPRT, FDC_TR00, FDC_INDEX };
+wire [7:0] fdd_out;
+assign { FDC_WDATA, FDC_WGATE, FDC_SIDE_N, FDC_STEP, FDC_DIR, FDC_MOTOR, FDC_DRIVE[1], FDC_DRIVE[0] } = fdd_out;
 
 // the RTC RAM of kg_mcu2 (rtc_mode 1: DS1307 registers, BCD) <-> the DS1302 of the machine
 wire [7:0] rtc_a, rtc_di, rtc_do;
@@ -329,11 +336,11 @@ kg_mcu2 #(
 	.OSD_FG(osd_fg), .OSD_BG(osd_bg), .OSD_ALPHA(osd_alpha), .OSD_PX(osd_px), .OSD_PY(osd_py),
 	.OSD_PW(osd_pw), .OSD_PH(osd_ph), .OSD_PLACE(osd_place), .OSD_ZOOM(osd_zoom),
 
-	.SDC_IMG_MOUNTED(sdc_img_mounted), .SDC_IMG_SIZE(sdc_img_size), .SDC_RD({ 2'b00, hdf_rd, 4'b0000 }),
-	.SDC_WR({ 2'b00, hdf_wr, 4'b0000 }), .SDC_SECTOR(hdf_sector), .SDC_BUSY(sdc_busy), .SDC_DONE(sdc_done),
+	.SDC_IMG_MOUNTED(sdc_img_mounted), .SDC_IMG_SIZE(sdc_img_size), .SDC_RD({ 2'b00, hdf_rd, fdd_rd, 2'b00 }),
+	.SDC_WR({ 2'b00, hdf_wr, fdd_wr, 2'b00 }), .SDC_SECTOR(sdc_sector), .SDC_BUSY(sdc_busy), .SDC_DONE(sdc_done),
 	.SDC_ERROR(sdc_error), .SDC_SLOT(sdc_slot), .SDC_BYTE_IN_STROBE(sdc_byte_in_strobe),
 	.SDC_BYTE_ADDR(sdc_byte_addr), .SDC_BYTE_IN_DATA(sdc_byte_in_data),
-	.SDC_BYTE_OUT_DATA(hdf_out_data), .IMG_WP(), .IMG_PHYS_WR(), .IMG_PHYS(), .IMG_FLUSH(), .FDD_CHNG_WR(), .FDD_CHNG(),
+	.SDC_BYTE_OUT_DATA(sdc_out_data), .IMG_WP(), .IMG_PHYS_WR(img_phys_wr), .IMG_PHYS(img_phys), .IMG_FLUSH(), .FDD_CHNG_WR(), .FDD_CHNG(),
 	.FDD_CHNG_REQ(1'b0), .FDD_CHNG_DS(2'd0), .IMG_ACTIVE(),
 	.PORT_OUT_DATA(port_out_data), .PORT_OUT_WR(port_out_wr), .PORT_OUT_READY({ 3'b111, ser_rx_ready }),
 	.PORT_IN_DATA({ 24'd0, ser_tx_data }), .PORT_IN_WR({ 3'b000, ser_tx_wr }),
@@ -410,7 +417,7 @@ wire [3:0] vdp_col;
 wire [9:0] psg_sound;
 wire signed [10:0] sn_left, sn_right;
 
-rc2014_machine machine (
+rc2014_machine #(.PHYS_FDD(1)) machine (
 	.clk(clk_50),
 	.reset(machine_reset),
 	.profile(profile),
@@ -462,6 +469,18 @@ rc2014_machine machine (
 	.cf_led(cf_led),
 	.power_reset(areset),
 	.cf_card(cf_card),
+	.fdd_img_mounted(sdc_img_mounted[3:2]),
+	.fdd_sdc_rd(fdd_rd),
+	.fdd_sdc_wr(fdd_wr),
+	.fdd_sdc_sector(fdd_sector),
+	.fdd_sdc_busy(sdc_busy && fdd_own),
+	.fdd_sdc_done(sdc_done && fdd_own),
+	.fdd_sdc_byte_in_strobe(sdc_byte_in_strobe && fdd_own),
+	.fdd_sdc_byte_out_data(fdd_out_data),
+	.img_phys_wr(img_phys_wr),
+	.img_phys(img_phys),
+	.fdd_in(fdd_in),
+	.fdd_out(fdd_out),
 	.ide_a(ide_a),
 	.ide_cs0_n(ide_cs0_n),
 	.ide_rd_n(ide_rd_n),

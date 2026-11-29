@@ -74,6 +74,48 @@
             "index": 5
         },
         {
+            "type": "F",
+            "name": "Floppy A",
+            "slot": 2,
+            "extensions": ".img",
+            "dir": "/rc2014",
+            "hotkey": "Menu+F3",
+            "physical": 1,
+            "boards": ["go"],
+            "show_if": {"item": "Profile", "value": "Zeta SBC"}
+        },
+        {
+            "type": "F",
+            "name": "Floppy B",
+            "slot": 3,
+            "extensions": ".img",
+            "dir": "/rc2014",
+            "hotkey": "Menu+F4",
+            "physical": 1,
+            "boards": ["go"],
+            "show_if": {"item": "Profile", "value": "Zeta SBC"}
+        },
+        {
+            "type": "F",
+            "name": "Floppy A",
+            "slot": 2,
+            "extensions": ".img",
+            "dir": "/rc2014",
+            "hotkey": "Menu+F3",
+            "boards": ["mini", "minig"],
+            "show_if": {"item": "Profile", "value": "Zeta SBC"}
+        },
+        {
+            "type": "F",
+            "name": "Floppy B",
+            "slot": 3,
+            "extensions": ".img",
+            "dir": "/rc2014",
+            "hotkey": "Menu+F4",
+            "boards": ["mini", "minig"],
+            "show_if": {"item": "Profile", "value": "Zeta SBC"}
+        },
+        {
             "type": "-"
         },
         {

@@ -11,6 +11,7 @@
 //   --key MS:TEXT      type TEXT from MS on (\r = CR, one character every 2 ms; repeat)
 //   --mem-lat N        clocks from mem_a to mem_rdata (1 = rc2014_mem with a 0 ns SRAM; the board: 2)
 //   --cf FILE          the CF image (device 0, the file mounter of kg_mcu2 modelled: a sector in ~40 us)
+//   --fd FILE          the floppy image of drive A of the Zeta (slot 2, the same mounter model)
 //   --trace-io         print every I/O access (port, data) to stderr
 //   --rtc-ms N         the RTC second lasts N ms of the model (default 1000): RomWBW waits for two
 //                      DS1302 seconds to measure the CPU clock; a short second boots faster (the
@@ -60,6 +61,7 @@ int main(int argc, char **argv) {
 	Verilated::commandArgs(argc, argv);
 	int profile = 0, serial = 0, turbo = 0, trace_io = 0, mem_lat = 1, zeta_usb = 0;
 	FILE *cf = nullptr; uint64_t cf_size = 0;
+	FILE *fd = nullptr; uint64_t fd_size = 0;
 	uint64_t rtc_clocks = 50000000;   // the RTC second
 	double ms = 100;
 	std::vector<Key> keys, usb, kbd;
@@ -78,6 +80,13 @@ int main(int argc, char **argv) {
 		else if (a == "--trace-io") trace_io = 1;
 		else if (a == "--rtc-ms") rtc_clocks = (uint64_t)(atof(next().c_str()) * CLK_HZ / 1000.0);
 		else if (a == "--mem-lat") mem_lat = atoi(next().c_str());
+		else if (a == "--fd") {
+			std::string f = next();
+			fd = fopen(f.c_str(), "r+b");
+			if (!fd) { perror(f.c_str()); return 1; }
+			fseek(fd, 0, SEEK_END); fd_size = ftell(fd);
+			fprintf(stderr, "fd %s: %llu bytes\n", f.c_str(), (unsigned long long)fd_size);
+		}
 		else if (a == "--cf") {
 			std::string f = next();
 			cf = fopen(f.c_str(), "r+b");
@@ -131,6 +140,11 @@ int main(int argc, char **argv) {
 	m->reset = 1;
 	m->power_reset = 1;
 	m->cf_card = 0;
+	m->fdd_img_mounted = 0;
+	m->fdd_sdc_busy = 0;
+	m->img_phys_wr = 0;
+	m->img_phys = 0;
+	m->fdd_in = 0;
 	m->ide_din = 0xFF;
 	m->clk = 0;
 
@@ -174,7 +188,7 @@ int main(int argc, char **argv) {
 	long tx_edges = 0; int tx_last = 1;
 	// the file mounter: 0 idle, 1 read (bytes out), 2 write (bytes in), then done
 	int sd_state = 0; uint64_t sd_t = 0; uint32_t sd_lba = 0; uint8_t sd_buf[512]; int sd_i = 0;
-	long sd_reads = 0, sd_writes = 0;
+	long sd_reads = 0, sd_writes = 0, fd_reads = 0, fd_writes = 0;
 	// the RTC RAM of kg_mcu2 (rtc_mode 1, DS1307 BCD): 2026-11-19 (Thu) 12:34:56
 	static uint8_t rtc[256] = { 0x56, 0x34, 0x12, 0x05, 0x19, 0x11, 0x26 };
 	uint8_t rtc_q = 0;
@@ -237,6 +251,44 @@ int main(int argc, char **argv) {
 				}
 			}
 			else if (sd_state == 3 && t >= sd_t) { m->sdc_done = 1; m->sdc_busy = 0; sd_state = 0; }
+		}
+
+		// the floppy of drive A (slot 2): mount at 1 ms, then the requests (one byte every 4 clocks;
+		// a write takes the bytes 3 clocks after the address, IMG_OUT_LATENCY)
+		m->fdd_img_mounted = 0;
+		m->fdd_sdc_done = 0;
+		m->fdd_sdc_byte_in_strobe = 0;
+		if (fd && t == 50000) { m->fdd_img_mounted = 1; m->img_size = fd_size; }
+		if (fd) {
+			static int fs = 0; static uint64_t ft = 0; static uint32_t flba = 0; static uint8_t fbuf[512]; static int fi = 0;
+			if (fs == 0 && (m->fdd_sdc_rd & 1)) {
+				flba = m->fdd_sdc_sector; m->fdd_sdc_busy = 1; fs = 1; ft = t + 1000; fi = 0; fd_reads++;
+				memset(fbuf, 0, 512);
+				if ((uint64_t)flba * 512 < fd_size) { fseek(fd, (long)flba * 512, SEEK_SET); if (fread(fbuf, 1, 512, fd) != 512) {} }
+			}
+			else if (fs == 0 && (m->fdd_sdc_wr & 1)) {
+				flba = m->fdd_sdc_sector; m->fdd_sdc_busy = 1; fs = 2; ft = t + 100; fi = 0; fd_writes++;
+			}
+			else if (fs == 1 && t >= ft) {
+				if (((t - ft) & 3) == 0) {
+					m->fdd_sdc_byte_in_strobe = 1; m->sdc_byte_addr = fi; m->sdc_byte_in_data = fbuf[fi];
+					if (++fi == 512) { fs = 3; ft = t + 20; }
+				}
+			}
+			else if (fs == 2 && t >= ft) {
+				// as kg_l2_img: an address held for 4 clocks (the bytes come over SPI, much slower),
+				// the byte taken at its end (any latency up to IMG_OUT_LATENCY 3)
+				int ph = (int)((t - ft) & 3);
+				if (ph == 0) {
+					if (fi < 512) m->sdc_byte_addr = fi;
+					else {
+						if ((uint64_t)flba * 512 < fd_size) { fseek(fd, (long)flba * 512, SEEK_SET); fwrite(fbuf, 1, 512, fd); }
+						fs = 3; ft = t + 20;
+					}
+				}
+				else if (ph == 3 && fi < 512) { fbuf[fi] = m->fdd_sdc_byte_out_data; fi++; }
+			}
+			else if (fs == 3 && t >= ft) { m->fdd_sdc_done = 1; m->fdd_sdc_busy = 0; fs = 0; }
 		}
 
 		// channel B: a byte when the SIO takes one; its output collected
@@ -303,7 +355,7 @@ int main(int argc, char **argv) {
 		m->clk = 0;
 		m->eval();
 	}
-	fprintf(stderr, "\n[end %.1f ms, tx_a edges %ld, cf reads %ld writes %ld, psg changes %ld, sn changes L %ld R %ld]\n", ms, tx_edges, sd_reads, sd_writes, psg_changes, snl_changes, snr_changes);
+	fprintf(stderr, "\n[end %.1f ms, tx_a edges %ld, cf reads %ld writes %ld, fd reads %ld writes %ld, psg changes %ld, sn changes L %ld R %ld]\n", ms, tx_edges, sd_reads, sd_writes, fd_reads, fd_writes, psg_changes, snl_changes, snr_changes);
 	if (!b_out.empty()) fprintf(stderr, "[B %s]\n", b_out.c_str());
 	if (!ppm.empty()) {
 		static const uint8_t pal[16][3] = { {0,0,0},{0,0,0},{33,200,66},{94,220,120},{84,85,237},{125,118,252},
@@ -315,6 +367,7 @@ int main(int argc, char **argv) {
 		fclose(f);
 	}
 	if (cf) fclose(cf);
+	if (fd) fclose(fd);
 	delete m;
 	return 0;
 }
