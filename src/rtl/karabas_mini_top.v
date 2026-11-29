@@ -6,7 +6,7 @@
  tools/mktops.py from karabas_minig_top.v (do not edit: change that one and run it): the same
  except the pins, the MCU link (MCU_SCK not on a clock pin) and the audio (AUDIO_L / AUDIO_R).
  A Z80 RC2014 (rc2014_machine: the memory
- cards of the profiles, ACIA / SIO/2, the Easy Z80 / Z80-512K boards of Sergey Kiselev) with a built-in VT100 terminal on the serial line, and the
+ cards of the profiles, ACIA / SIO/2, the Easy Z80 / Z80-512K / Tiny Z80 boards of Sergey Kiselev) with a built-in VT100 terminal on the serial line, and the
  board glue of karabas-go-modules.
 
  Clocks (rc2014_clocks, one PLL): clk_50 (the machine, the SRAM, the MCU link, the DAC, the video
@@ -352,7 +352,7 @@ wire loading;
 // the profile and the serial card are taken while the machine is in reset; a change of either (or
 // the Reset item, or a ROM load) resets the machine for about 1.3 ms (16 bits of clk_50)
 reg [2:0] profile = 3'd0;
-wire [2:0] sw_profile_ok = sw_profile > 3'd4 ? 3'd0 : sw_profile;   // 0-4 (RomWBW 512K .. Z80-512K)
+wire [2:0] sw_profile_ok = sw_profile > 3'd5 ? 3'd0 : sw_profile;   // 0-5 (RomWBW 512K .. Tiny Z80)
 reg serial = 1'b0;
 reg cf_card = 1'b0;
 reg tms = 1'b0;

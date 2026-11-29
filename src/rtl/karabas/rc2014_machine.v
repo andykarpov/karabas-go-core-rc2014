@@ -28,6 +28,10 @@
    4 Z80-512K (Sergey Kiselev): the Z2 memory, ROM pages from 0x280000 (RCZ80_skz_std.rom); the
      SIO/2 / ACIA as profile 0; 6D the UART clock divider + watchdog enable register (read back; the
      divider is the clock of SIO B, a byte stream here; the watchdog is not modelled); 6E the LED.
+   5 Tiny Z80 (Sergey Kiselev, Z84C15): as the Easy Z80, but ROM pages from 0x300000
+     (EZZ80_tiny_std.rom), Z80 at 16 MHz (the CPU item does not change it), the CTC at 10-13, the
+     SIO at 18-1B (Zilog order), the CF at 90-97; the Z84C15 registers EE / EF (SCRP / SCDP), F0 / F1
+     (watchdog, RomWBW turns it off), F4 are written only (dropped); its PIO (1C-1F) is not made.
  ROM is never written (the write is dropped).
 
  I/O (A7..A0, the RC2014 decodes 8 bits):
@@ -148,15 +152,17 @@ module rc2014_machine (
 	output wire [7:0] dbg
 );
 
-localparam P_ROMWBW = 3'd0, P_CLASSIC = 3'd1, P_MINI = 3'd2, P_EASY = 3'd3, P_SKZ = 3'd4;
-wire easy = profile == P_EASY;
+localparam P_ROMWBW = 3'd0, P_CLASSIC = 3'd1, P_MINI = 3'd2, P_EASY = 3'd3, P_SKZ = 3'd4, P_TINY = 3'd5;
+wire tiny = profile == P_TINY;
+wire easy = profile == P_EASY || tiny;   // the Easy Z80 family: CTC + SIO (Zilog order) in IM2
 wire z2 = profile == P_ROMWBW || easy || profile == P_SKZ;   // the Z2 512K memory
 
 // ---------------------------------------------------------------- clock enables
 
 // 7.3728 / 50 * 2^24 = 2473901.4; 10 / 50 * 2^24 = 3355443.2 (Easy Z80); 1.8432 MHz = INC / 4
 // (the SIO of the Easy Z80); 921.6 kHz (CLK/TRG of its CTC) = 1.8432 MHz / 2
-localparam [23:0] INC = 24'd2473901, INC_EASY = 24'd3355443, INC_SER_EASY = 24'd618475;
+// 16 / 50 * 2^24 = 5368709.1 (Tiny Z80)
+localparam [23:0] INC = 24'd2473901, INC_EASY = 24'd3355443, INC_SER_EASY = 24'd618475, INC_TINY = 24'd5368709;
 reg [24:0] acc_cpu = 25'd0, acc_ser = 25'd0, acc_ser7 = 25'd0, acc_vdp = 25'd0, acc_psg = 25'd0, acc_ctc = 25'd0;
 reg cpu_ce = 1'b0, ser_ce = 1'b0, ser7_ce = 1'b0, vdp_ce = 1'b0, psg_ce = 1'b0;
 reg ctc_trg = 1'b0;          // 921.6 kHz, a square wave
@@ -167,7 +173,7 @@ always @(posedge clk) begin
 	vdp_ce <= acc_vdp[24];
 	acc_psg <= { 1'b0, acc_psg[23:0] } + { 1'b0, INC_PSG };
 	psg_ce <= acc_psg[24];
-	acc_cpu <= { 1'b0, acc_cpu[23:0] } + (turbo ? { INC, 1'b0 } : easy ? { 1'b0, INC_EASY } : { 1'b0, INC });
+	acc_cpu <= { 1'b0, acc_cpu[23:0] } + (tiny ? { 1'b0, INC_TINY } : turbo ? { INC, 1'b0 } : easy ? { 1'b0, INC_EASY } : { 1'b0, INC });
 	cpu_ce <= acc_cpu[24];
 	// the serial card of the terminal line: 1.8432 MHz on the Easy Z80, else 7.3728 MHz
 	acc_ser <= { 1'b0, acc_ser[23:0] } + { 1'b0, easy ? INC_SER_EASY : INC };
@@ -262,10 +268,10 @@ reg is_rom;
 // the Z2 memory: RAM pages (32-63) at 0x080000, ROM pages (0-31) at the ROM image of the profile
 // (bits 21:19: 0x000000 RomWBW, 0x200000 Easy Z80, 0x280000 Z80-512K)
 wire [5:0] z2_page = paging ? page[a[15:14]] : 6'd0;
-wire [2:0] rom_hi = easy ? 3'b100 : profile == P_SKZ ? 3'b101 : 3'b000;
+wire [2:0] rom_hi = tiny ? 3'b110 : easy ? 3'b100 : profile == P_SKZ ? 3'b101 : 3'b000;
 always @* begin
 	case (profile)
-		P_ROMWBW, P_EASY, P_SKZ: begin
+		P_ROMWBW, P_EASY, P_SKZ, P_TINY: begin
 			is_rom = !z2_page[5];
 			phys = is_rom ? { rom_hi, z2_page[4:0], a[13:0] } : { 3'b001, z2_page[4:0], a[13:0] };
 		end
@@ -290,9 +296,11 @@ end
 // ---------------------------------------------------------------- serial cards
 
 wire acia_sel = use_acia && a[7:1] == 7'b1000000;
-wire sio_sel = !use_acia && a[7:2] == 6'b100000;
+// the SIO/2: 80-83, on the Tiny Z80 18-1B
+wire [5:0] sio_base = tiny ? 6'b000110 : 6'b100000;
+wire sio_sel = !use_acia && a[7:2] == sio_base;
 wire acia_rd_sel = use_acia && io_a[7:1] == 7'b1000000;
-wire sio_rd_sel = !use_acia && io_a[7:2] == 6'b100000;
+wire sio_rd_sel = !use_acia && io_a[7:2] == sio_base;
 
 wire [7:0] acia_do, sio_do, sio_vector;
 wire acia_irq, sio_int_n;
@@ -338,9 +346,9 @@ rc2014_sio #(.RXBUF_A(10)) sio2 (
 	.rts_a(esp_rts), .rts_b(), .hold_a(1'b0)
 );
 
-// the CTC of the Easy Z80 (88-8B), first in the daisy chain: the SIO waits while a CTC channel is
-// in service
-wire ctc_sel = easy && a[7:2] == 6'b100010;
+// the CTC of the Easy Z80 (88-8B; Tiny Z80 10-13), first in the daisy chain: the SIO waits while a
+// CTC channel is in service
+wire ctc_sel = easy && a[7:2] == (tiny ? 6'b000100 : 6'b100010);
 wire [7:0] ctc_do, ctc_vector;
 wire ctc_int, ctc_ack, ctc_ius;
 rc2014_ctc ctc (
@@ -419,11 +427,14 @@ rc2014_kbd8242 kbd (
 
 // ---------------------------------------------------------------- CF, DS1302
 
+// the CF module decodes 10-17; the Tiny Z80 has it at 90-97: bit 7 turned for it
+wire [7:0] cf_xor = tiny ? 8'h80 : 8'h00;
+wire [7:0] cf_a = a[7:0] ^ cf_xor;
 wire [7:0] cf_do;
 wire cf_sel;
 rc2014_cf cf (
 	.clk(clk), .reset(power_reset), .bus_reset(reset),
-	.a(rd_end ? io_a : a[7:0]), .io_rd(io_rd && !cf_card), .io_wr(io_wr && !cf_card), .rd_end(rd_end && !cf_card), .wr_end(wr_end && !cf_card),
+	.a(rd_end ? io_a ^ cf_xor : cf_a), .io_rd(io_rd && !cf_card), .io_wr(io_wr && !cf_card), .rd_end(rd_end && !cf_card), .wr_end(wr_end && !cf_card),
 	.din(dout), .dout(cf_do), .sel(cf_sel),
 	.img_mounted(img_mounted), .img_size(img_size), .sdc_rd(sdc_rd), .sdc_wr(sdc_wr), .sdc_sector(sdc_sector),
 	.sdc_busy(sdc_busy), .sdc_done(sdc_done), .sdc_error(sdc_error), .sdc_byte_in_strobe(sdc_byte_in_strobe),
@@ -438,11 +449,11 @@ reg [1:0] ide_wr_q = 2'b00;
 reg [7:0] ide_q = 8'hFF;
 always @(posedge clk) begin
 	ide_a <= a[2:0];
-	ide_cs0_n <= !(cf_card && a[7:3] == 5'b00010);
-	ide_rd_n <= !(cf_card && io_rd && a[7:3] == 5'b00010);
-	ide_wr_n <= !(cf_card && io_wr && a[7:3] == 5'b00010);
+	ide_cs0_n <= !(cf_card && cf_a[7:3] == 5'b00010);
+	ide_rd_n <= !(cf_card && io_rd && cf_a[7:3] == 5'b00010);
+	ide_wr_n <= !(cf_card && io_wr && cf_a[7:3] == 5'b00010);
 	ide_wr_q <= { ide_wr_q[0], !ide_wr_n };
-	ide_oe <= cf_card && ((io_wr && a[7:3] == 5'b00010) || !ide_wr_n || ide_wr_q[0]);
+	ide_oe <= cf_card && ((io_wr && cf_a[7:3] == 5'b00010) || !ide_wr_n || ide_wr_q[0]);
 	if (io_wr) ide_dout <= dout;
 	ide_rst_n <= !reset;
 	ide_q <= ide_din;

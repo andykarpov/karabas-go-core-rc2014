@@ -1,7 +1,7 @@
 {
     "id": "rc2014",
     "name": "RC2014",
-    "build": "26112901",
+    "build": "26112902",
     "visible": true,
     "type": "osd",
     "order": 41,
@@ -27,6 +27,10 @@
         {
             "filename": "roms/kg/skz.rom",
             "address": 2621440
+        },
+        {
+            "filename": "roms/kg/tinyz80.rom",
+            "address": 3145728
         }
     ],
     "boards": {
@@ -42,7 +46,7 @@
         },
         "minig": {
             "link": 2,
-            "build": "26112901",
+            "build": "26112902",
             "bitstream": "karabas_minig.bin"
         }
     },
@@ -76,7 +80,8 @@
                 "Classic",
                 "Mini",
                 "Easy Z80",
-                "Z80-512K"
+                "Z80-512K",
+                "Tiny Z80"
             ],
             "default": 0,
             "hotkey": "Menu+P",
