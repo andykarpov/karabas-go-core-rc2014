@@ -1,7 +1,7 @@
 {
     "id": "rc2014",
     "name": "RC2014",
-    "build": "26112904",
+    "build": "26112905",
     "visible": true,
     "type": "osd",
     "order": 41,
@@ -50,7 +50,7 @@
         },
         "minig": {
             "link": 2,
-            "build": "26112904",
+            "build": "26112905",
             "bitstream": "karabas_minig.bin"
         }
     },
