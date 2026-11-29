@@ -46,6 +46,31 @@ sr1:	push	bc
 	ld	hl,c_recal
 	call	cmd
 	call	sense
+	; as fd.asm FD_START: a latch reset (bit 7 low, then back), SPECIFY, RECALIBRATE, wait, READ ID
+	ld	a,$22
+	out	(LATCH),a
+	ld	a,$A2
+	out	(LATCH),a
+	ld	b,4
+sr2:	push	bc
+	ld	hl,c_sense
+	call	cmdout
+	call	inres
+	call	drain
+	pop	bc
+	djnz	sr2
+	ld	hl,c_spec2
+	call	cmd
+	ld	hl,c_recal
+	call	cmd
+	call	sense
+	ld	hl,c_rdid
+	call	cmdout
+	call	nullx
+	ld	a,'I'
+	call	putc
+	call	result
+	call	crlf
 	ld	hl,c_rd0
 	call	read
 	ld	hl,c_rd1
@@ -193,6 +218,13 @@ res1:	call	inres
 	call	hex2
 res2:	djnz	res1
 	ret
+; fd.asm FXR_NULL: wait until RQM DIO without NDM (the result of READ ID)
+nullx:	in	a,(MSR)
+	and	$E0
+	cp	$C0
+	jr	nz,nullx
+	ret
+
 ; the rest of a result, as fd.asm FOP_RES: read while RQM + DIO, done at RQM without DIO
 drain:	in	a,(MSR)
 	and	$C0
@@ -236,6 +268,8 @@ hex1:	and	$0F
 
 c_spec:	.db	3, $03, $DF, $03		; SPECIFY: SRT / HUT, HLT / ND = 1
 c_recal: .db	2, $07, $00			; RECALIBRATE drive 0
+c_spec2: .db	3, $03, $D0, $11		; SPECIFY as RomWBW (1.44 MB)
+c_rdid:	.db	2, $4A, $00			; READ ID (MFM) head 0 drive 0
 c_sense: .db	1, $08
 c_rd0:	.db	9, $46, $00, 0, 0, 1, 2, 1, $1B, $FF	; READ DATA C0 H0 R1
 c_rd1:	.db	9, $46, $04, 1, 1, 2, 2, 2, $1B, $FF	; READ DATA C1 H1 R2 (implied seek)

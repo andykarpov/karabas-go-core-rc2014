@@ -10,7 +10,9 @@
  karabas (core-rc2014, copied from core-pcxt 3453ae7): a non-DMA read / write without MT ends at
  EOT on any head (cmd_read_write_was_ndma_terminal), as the 765 (the Zeta SBC, RomWBW fd.asm);
  the drive busy bits of the MSR (in_seek_mode) end at the SENSE INTERRUPT STATUS of the seek end
- (they stayed set until a reset: RomWBW reads only at MSR = F0).
+ (they stayed set until a reset: RomWBW reads only at MSR = F0); the soft reset (DOR bit 2, the
+ Zeta latch bit 7) also ends a command in progress (state, execute_ndma, command_left): a non-DMA
+ read left by the software stayed forever (MSR E0) and no command was taken.
 */
 
 /*
@@ -247,7 +249,7 @@ end
 
 reg execute_ndma;
 always @(posedge clk) begin
-	if(~rst_n)                                  execute_ndma <= 1'b0;
+	if(~rst_n | sw_reset)                       execute_ndma <= 1'b0; // karabas (core-rc2014): | sw_reset
 	else if(cmd_read_write_ok_at_start && ndma) execute_ndma <= 1'b1;
 	else if(cmd_format_ok_at_start && ndma)     execute_ndma <= 1'b1;
 	else if(enter_result_phase)                 execute_ndma <= 1'b0;
@@ -353,7 +355,7 @@ end
 
 reg [3:0] command_left;
 always @(posedge clk) begin
-	if(~rst_n)                                 command_left <= 4'd0;
+	if(~rst_n | sw_reset)                      command_left <= 4'd0; // karabas (core-rc2014): | sw_reset
 	else if(command_first && command_at_first) command_left <= command_at_first;
 	else if(command_next)                      command_left <= command_left - 4'd1;
 end
@@ -755,7 +757,7 @@ reg [3:0] state;
 assign media_error = mgmt_write && mgmt_address == 4'd6 && mgmt_writedata[1:0] != 2'd0 &&
 	(state == S_SD_READ_WAIT_FOR_DATA || state == S_SD_WRITE_WAIT_FOR_EMPTY_FIFO || state == S_SD_FORMAT_WAIT_FOR_FILL);
 always @(posedge clk) begin
-	if(~rst_n)                                                                    state <= S_IDLE;
+	if(~rst_n | sw_reset)                                                         state <= S_IDLE; // karabas (core-rc2014): | sw_reset
 	else if(media_error)                                                          state <= S_IDLE; // karabas
 
 	//start read/write
