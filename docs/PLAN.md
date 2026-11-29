@@ -214,6 +214,13 @@ ESP8266 платы как модем AT на последовательном п
 ### Ф10 — замер (ветка f10-sbc-measure)
 Порты по исходникам HBIOS, стоковые ROM, эталонные прогоны EmulatorKit (Easy, Tiny), XST новых блоков (CTC, 16550, 8255 + PPIDE, обвязка Z84C15, u765) — сначала проверка, влезает ли (Mini G 87 % slices), время старта с +2 МБ ROM в `.kg`.
 
+Итоги Ф10 (2026-11-29):
+- Стоковые ROM 3.6.0 грузятся до CP/M 2.2 с ROM-диска на эталонах: `EZZ80_easy_std` (EmulatorKit `rc2014 -m easyz80`), `EZZ80_tiny_std` (`-m tinyz80`), `RCZ80_skz_std` (`-b -s`, как обычная 512K), `ZETA_std` (EmulatorKit `rbcv2` = RetroBrew SBC v2: MM_SBC, 16550 на 68, DS1302 на 70). Выводы в `sim/ref/{easyz80,tinyz80,skz,zeta}_rom.txt`, прогон — `tools/emu_ref.sh`.
+- Список устройств, который печатают ROM: Easy — CTC 88, SIO 80/82, DS1302 C0, IDE 10, сторожевой таймер EZZ80 на 6F (включается, ядру — пустой порт), опросы отсутствующих (LCD DA, FD 50, PPIDE 20, SD-PIO 69, CH 3C/3E) должны читать FF. Tiny — то же, CTC 10, SIO 18/1A, IDE 90. Z80-512K — SIO 80/82 (режим RC), ACIA-опрос на 80, порт 6D (делитель UART, бит 5 — сторожевой таймер, читается обратно), сторожевой таймер SKZ на 6F выключен (нет таймера). Zeta — UART 16450/16550 на 68, DS1302 на 70, FD режим ZETA на 36 (MSR 36, DATA 37, DIR 38, DOR 3A, DMA 3C; бит мотора инвертирован), PPP на 60 (нет). **PPIDE в стоковом ZETA_std выключен** -> 8255 / PPIDE для Zeta не делаем; диски Zeta = RAM / ROM-диск + дисковод.
+- MM_SBC (Zeta): нижние 32K = банк ПЗУ (7C & 1F, банки по 32K) или, если бит 7 порта 7C = 1, банк ОЗУ (78); верхние 32K — постоянный последний банк ОЗУ (63 в нумерации `rbcv2`).
+- Z84C15 (Tiny): модель есть в core-sprinter (`sp_z84c15.v`: CTC 4 канала + IUS / RETI daisy chain, SCRP / SCDP, F0 / F1 / F4 игнор), но SIO там только приём без прерываний -> берём оттуда CTC и daisy chain, SIO — наш `rc2014_sio`.
+- XST `u765` (core-cpc, отдельно): 3974 LUT, 984 FF, 3 RAMB16, 57 МГц. Это формат CPC DSK / EDSK, а дискеты RomWBW — сырые `.img` 1,44 МБ. Ядро сейчас 10,0k LUT (66 %) / 87 % slices на Mini G -> u765 целиком не влезает. Варианты для Ф14 — решение пользователя.
+
 ### Ф11 — Easy Z80 и Z80-512K (ветка f11-easy-skz)
 CTC с IM2 daisy chain, SIO на 80 (B — CDC 1), сторожевые таймеры, профили в OSD; Mini G.
 
@@ -221,7 +228,7 @@ CTC с IM2 daisy chain, SIO на 80 (B — CDC 1), сторожевые тайм
 Z84C15: CTC 10, SIO 18, регистры EIPC, CF на 90, 16 МГц.
 
 ### Ф13 — Zeta SBC (ветка f13-zeta)
-MM_SBC, 16550 на 68 (OSD Terminal / USB), 8255 + PPIDE на hdf_ata, DS1302 на 70.
+MM_SBC, 16550 на 68 (OSD Terminal / USB), DS1302 на 70 (PPIDE не нужен: в стоковом ROM его нет).
 
 ### Ф14 — дисковод Zeta (ветка f14-zeta-fdc)
 FDC9266 (u765) на образах SD, на Go — настоящий дисковод.

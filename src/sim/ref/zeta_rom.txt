@@ -1,0 +1,55 @@
+
+RomWBW HBIOS v3.6.0, 2026-03-28
+
+Zeta [ZETA_std] Z80 @ 4.000MHz
+0 MEM W/S, 1 I/O W/S, SBC MMU
+512KB ROM, 512KB RAM, HEAP=0x4BEA
+ROM VERIFY: 00 00 00 00 PASS
+
+UART0: IO=0x68 16450 MODE=38400,8,N,1
+DSRTC: MODE=STD IO=0x70 Sun 2026-11-29 16:14:25 CHARGE=OFF
+MD: UNITS=2 ROMDISK=384KB RAMDISK=256KB
+FD: MODE=ZETA IO=0x36 NOT PRESENT
+PPP: IO=0x60 NOT PRESENT
+
+Unit        Device      Type              Capacity/Mode
+----------  ----------  ----------------  --------------------
+Char 0      UART0:      RS-232            38400,8,N,1
+Disk 0      MD0:        RAM Disk          256KB,LBA
+Disk 1      MD1:        ROM Disk          384KB,LBA
+
+Zeta [ZETA_std] Boot Loader
+
+Boot [H=Help]: c
+
+Loading CP/M 2.2...
+
+CBIOS v3.6.0 [WBW]
+
+Formatting RAMDISK...
+
+Configuring Drives...
+
+  A:=MD0:0
+  B:=MD1:0
+
+  4099 Disk Buffer Bytes Free
+
+CP/M-80 v2.2, 54.0K TPA
+
+B>dir b:
+B: ASM      COM : CLRDIR   COM : COMPARE  COM : COPY     COM
+B: DDT      COM : DDTZ     COM : DUMP     COM : ED       COM
+B: FAT      COM : FDISK80  COM : FILEATTR COM : FILEDATE COM
+B: FLASH    COM : INITDIR  COM : LDDS     COM : LDP2D    COM
+B: LOAD     COM : MBASIC   COM : NULU     COM : PIP      COM
+B: PUTDS    COM : RELOG    COM : STAT     COM : SUBMIT   COM
+B: SUPERSUB COM : TD       COM : UNARC    COM : XSUB     COM
+B: ZAP      COM : ZCAL     COM : ZDE      COM : ZPATH    COM
+B: ZSCONFIG COM : ZXD      COM : ASSIGN   COM : MODE     COM
+B: RTC      COM : SYSCOPY  COM : XM       COM : FDU      COM
+B: FORMAT   COM : SURVEY   COM : SYSGEN   COM : TALK     COM
+B: TIMER    COM : CPUSPD   COM : REBOOT   COM : CPM      SYS
+B: ZSYS     SYS
+B>
+B>

@@ -1,0 +1,70 @@
+
+RomWBW HBIOS v3.6.0, 2026-03-28
+
+Tiny-Z80 [EZZ80_tiny_std] Z80 @ 9.280MHz
+0 MEM W/S, 1 I/O W/S, INT MODE 2, Z2 MMU
+512KB ROM, 512KB RAM, HEAP=0x28D6
+ROM VERIFY: 00 00 00 00 PASS
+
+CTC: IO=0x10 NOT PRESENT
+LCD: IO=0xDA NOT PRESENT
+SIO0: IO=0x19 8440 MODE=115200,8,N,1
+SIO1: IO=0x1B 8440 MODE=115200,8,N,1
+DSRTC: MODE=STD IO=0xC0 Sun 2026-11-29 16:12:40 CHARGE=OFF
+MD: UNITS=2 ROMDISK=384KB RAMDISK=256KB
+FD: MODE=RCWDC IO=0x50 NOT PRESENT
+IDE: IO=0x90 MODE=RC
+IDE0: NO MEDIA
+IDE1: NO MEDIA
+PPIDE: IO=0x20 PPI NOT PRESENT
+SD: MODE=PIO IO=0x69 DEVICES=1
+SD0: NO MEDIA
+CH0: IO=0x3E NOT PRESENT
+CH1: IO=0x3C NOT PRESENT
+WDOG: MODE=EZZ80 IO=0x6F ENABLED
+FP: IO=0x00 NOT PRESENT
+
+Unit        Device      Type              Capacity/Mode
+----------  ----------  ----------------  --------------------
+Char 0      SIO0:       RS-232            115200,8,N,1
+Char 1      SIO1:       RS-232            115200,8,N,1
+Disk 0      MD0:        RAM Disk          256KB,LBA
+Disk 1      MD1:        ROM Disk          384KB,LBA
+Disk 2      IDE0:       Hard Disk         --
+Disk 3      IDE1:       Hard Disk         --
+Disk 4      SD0:        SD Card           --
+
+Tiny-Z80 [EZZ80_tiny_std] Boot Loader
+
+Boot [H=Help]: c
+
+Loading CP/M 2.2...
+
+CBIOS v3.6.0 [WBW]
+
+Formatting RAMDISK...
+
+Configuring Drives...
+
+  A:=MD0:0
+  B:=MD1:0
+
+  4099 Disk Buffer Bytes Free
+
+CP/M-80 v2.2, 54.0K TPA
+
+B>dir b:
+B: ASM      COM : CLRDIR   COM : COMPARE  COM : COPY     COM
+B: DDT      COM : DDTZ     COM : DUMP     COM : ED       COM
+B: FAT      COM : FDISK80  COM : FILEATTR COM : FILEDATE COM
+B: FLASH    COM : INITDIR  COM : LDDS     COM : LDP2D    COM
+B: LOAD     COM : MBASIC   COM : NULU     COM : PIP      COM
+B: PUTDS    COM : RELOG    COM : STAT     COM : SUBMIT   COM
+B: SUPERSUB COM : TD       COM : UNARC    COM : XSUB     COM
+B: ZAP      COM : ZCAL     COM : ZDE      COM : ZPATH    COM
+B: ZSCONFIG COM : ZXD      COM : ASSIGN   COM : MODE     COM
+B: RTC      COM : SYSCOPY  COM : XM       COM : FDU      COM
+B: FORMAT   COM : SURVEY   COM : SYSGEN   COM : TALK     COM
+B: TIMER    COM : CPUSPD   COM : REBOOT   COM : CPM      SYS
+B: ZSYS     SYS
+B>
